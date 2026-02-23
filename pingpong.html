@@ -38,21 +38,31 @@
 
         .game-container {
             position: relative;
-            padding: 20px;
+            width: 95%;
+            max-width: 850px;
+            padding: 10px;
             background: var(--glass);
             border-radius: 20px;
             backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.1);
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
             overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
         }
 
         canvas {
+            width: 100%;
+            height: auto;
+            max-width: 800px;
+            aspect-ratio: 2 / 1;
             background-color: #000;
             border-radius: 10px;
             border: 2px solid var(--neon-blue);
             box-shadow: 0 0 15px var(--neon-blue);
             display: block;
+            touch-action: none;
         }
 
         .score-board {
@@ -178,12 +188,64 @@
                 transform: translateY(-15px);
             }
         }
+
+        /* Landscape Adjustments */
+        @media (max-height: 500px) and (orientation: landscape) {
+            body {
+                justify-content: center;
+                padding: 0;
+            }
+
+            h1 {
+                font-size: 1.1rem;
+                margin: 2px 0;
+            }
+
+            .game-container {
+                width: auto;
+                height: 98vh;
+                max-width: 95vw;
+                max-height: 98vh;
+                padding: 5px;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            }
+
+            canvas {
+                height: auto;
+                max-height: 75vh;
+                /* Force canvas to fit in viewport height */
+                width: auto;
+                aspect-ratio: 2 / 1;
+                max-width: 100%;
+            }
+
+            .score-board {
+                margin: 2px 0;
+                font-size: 1.1rem;
+            }
+
+            .instructions {
+                display: none;
+            }
+
+            .menu-title {
+                margin-bottom: 10px;
+                font-size: 1.1rem;
+            }
+
+            button {
+                padding: 6px 12px;
+                font-size: 0.85rem;
+            }
+        }
     </style>
 </head>
 
 <body>
 
-    <h1>Neon Pong</h1>
+    <h1 id="gameTitle">Neon Pong</h1>
 
     <div class="game-container">
         <!-- New Menu Layer -->
@@ -193,13 +255,15 @@
                 <button onclick="startGame(1)">1 Jugador</button>
                 <button class="secondary" onclick="startGame(2)">2 Jugadores</button>
             </div>
+            <button class="secondary" style="margin-top: 20px; font-size: 0.9rem; padding: 10px 20px;"
+                onclick="toggleFullscreen()">Pantalla Completa</button>
         </div>
 
         <!-- New Victory Layer -->
         <div id="victoryLayer">
             <div class="trophy">🏆</div>
             <div id="winnerText" class="victory-text">¡Gana Jugador 1!</div>
-            <div style="color: rgba(255,255,255,0.6)">Presiona cualquier tecla para continuar</div>
+            <button onclick="returnToMenu()">Jugar de nuevo</button>
         </div>
 
         <div class="score-board">
@@ -221,23 +285,175 @@
         const menuLayer = document.getElementById("menuLayer");
         const victoryLayer = document.getElementById("victoryLayer");
         const winnerText = document.getElementById("winnerText");
+        const gameTitle = document.getElementById("gameTitle");
+        const gameInstructions = document.getElementById("gameInstructions");
+
+        // Sound System (Web Audio API)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let soundToggle = true; // Alternates between Ping and Pong
+
+        function playHitSound() {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.type = 'square';
+            // Ping (High) vs Pong (Low)
+            oscillator.frequency.setValueAtTime(soundToggle ? 600 : 300, audioCtx.currentTime);
+
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.1);
+
+            soundToggle = !soundToggle;
+        }
+
+        function playBeepSound(frequency) {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(frequency || 440, audioCtx.currentTime);
+
+            gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function playWinSound() {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            // Create white noise for applause
+            const duration = 4; // 4 seconds
+            const bufferSize = audioCtx.sampleRate * duration;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 1000;
+            filter.Q.value = 1;
+
+            const gainNode = audioCtx.createGain();
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + 0.3);
+            gainNode.gain.linearRampToValueAtTime(0.15, audioCtx.currentTime + 2);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+            noise.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            noise.start();
+        }
 
         // Game states: 'MENU', 'PLAYING', 'GAMEOVER'
         let gameState = 'MENU';
+        let countdownText = "";
+        let countdownColor = "var(--neon-blue)";
         let gameMode = 1; // 1 = vs AI, 2 = 2 Players
         const WINNING_SCORE = 5;
+
+        function startCountdown(callback) {
+            let count = 3;
+            countdownText = count.toString();
+            countdownColor = "#00f2ff";
+            playBeepSound(440);
+
+            const timer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownText = count.toString();
+                    playBeepSound(440);
+                } else if (count === 0) {
+                    countdownText = "¡YA!";
+                    countdownColor = "#ff007a";
+                    playBeepSound(880);
+                } else {
+                    clearInterval(timer);
+                    countdownText = "";
+                    if (callback) callback();
+                }
+            }, 800);
+        }
 
         // Keys state
         const keys = {};
         window.addEventListener("keydown", (e) => {
             keys[e.code] = true;
-            if (gameState === 'GAMEOVER') {
-                returnToMenu();
-            }
         });
         window.addEventListener("keyup", (e) => {
             keys[e.code] = false;
         });
+
+        // Touch state for dragging
+        function handleTouch(e) {
+            if (gameState !== 'PLAYING') return;
+
+            e.preventDefault(); // Prevent scrolling
+
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+
+            for (let i = 0; i < e.touches.length; i++) {
+                const touch = e.touches[i];
+                const touchX = (touch.clientX - rect.left) * scaleX;
+                const touchY = (touch.clientY - rect.top) * scaleY;
+
+                // Divide screen in two for 2-player mode
+                if (touchX < canvas.width / 2) {
+                    // Control Left Paddle (Player 1)
+                    player1.y = touchY - player1.height / 2;
+                    // Boundary check
+                    if (player1.y < 0) player1.y = 0;
+                    if (player1.y > canvas.height - player1.height) player1.y = canvas.height - player1.height;
+                } else if (gameMode === 2) {
+                    // Control Right Paddle (Player 2)
+                    player2.y = touchY - player2.height / 2;
+                    // Boundary check
+                    if (player2.y < 0) player2.y = 0;
+                    if (player2.y > canvas.height - player2.height) player2.y = canvas.height - player2.height;
+                }
+            }
+        }
+
+        canvas.addEventListener("touchstart", handleTouch, { passive: false });
+        canvas.addEventListener("touchmove", handleTouch, { passive: false });
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.error(`Error al intentar activar pantalla completa: ${err.message}`);
+                });
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        }
 
         // Game objects
         const ball = {
@@ -315,6 +531,8 @@
             aScoreDisplay.innerText = "0";
             menuLayer.style.display = "none";
             victoryLayer.style.display = "none";
+            gameTitle.style.display = "none";
+            gameInstructions.style.display = "none";
             resetBall();
         }
 
@@ -322,6 +540,8 @@
             gameState = 'MENU';
             menuLayer.style.display = "flex";
             victoryLayer.style.display = "none";
+            gameTitle.style.display = "block";
+            gameInstructions.style.display = "block";
             stopConfetti();
         }
 
@@ -331,6 +551,9 @@
             ball.speed = 5;
             ball.dx = (Math.random() > 0.5 ? 1 : -1) * ball.speed;
             ball.dy = (Math.random() > 0.5 ? 1 : -1) * ball.speed;
+
+            // Start countdown before releasing the ball
+            startCountdown();
         }
 
         function collision(b, p) {
@@ -388,7 +611,7 @@
 
         // Main Update logic
         function update() {
-            if (gameState !== 'PLAYING') return;
+            if (gameState !== 'PLAYING' || countdownText !== "") return;
 
             // Player 1 Movement (W and S)
             if (keys['KeyW'] && player1.y > 0) player1.y -= paddleSpeed;
@@ -427,6 +650,7 @@
                 ball.dx = direction * ball.speed * Math.cos(angleRad);
                 ball.dy = ball.speed * Math.sin(angleRad);
                 ball.speed += 0.3;
+                playHitSound();
             }
 
             // Scoring
@@ -447,6 +671,9 @@
             gameState = 'GAMEOVER';
             winnerText.innerText = `¡Gana ${winner}!`;
             victoryLayer.style.display = "flex";
+            gameTitle.style.display = "block";
+            gameInstructions.style.display = "block";
+            playWinSound();
             createConfetti();
         }
 
@@ -460,6 +687,17 @@
 
             if (gameState === 'PLAYING') {
                 drawBall(ball.x, ball.y, ball.radius, ball.color);
+            }
+
+            if (countdownText !== "") {
+                ctx.fillStyle = countdownColor;
+                ctx.font = "bold 120px Outfit, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = countdownColor;
+                ctx.fillText(countdownText, canvas.width / 2, canvas.height / 2);
+                ctx.shadowBlur = 0;
             }
 
             if (confettiActive) {
