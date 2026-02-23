@@ -48,4 +48,4 @@ cd pingpong
 ```
 
 ---
-Creado por **Ray** (ray.trm@gmail.com)
+Creado por **Ray**
