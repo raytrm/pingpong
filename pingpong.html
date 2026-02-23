@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Ping Pong</title>
+    <style>
+        :root {
+            --neon-blue: #00f2ff;
+            --neon-pink: #ff007a;
+            --bg-color: #0a0a12;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            color: var(--neon-blue);
+            text-shadow: 0 0 10px var(--neon-blue), 0 0 20px var(--neon-blue);
+        }
+
+        .game-container {
+            position: relative;
+            padding: 20px;
+            background: var(--glass);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+
+        canvas {
+            background-color: #000;
+            border-radius: 10px;
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 15px var(--neon-blue);
+            display: block;
+        }
+
+        .score-board {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 15px;
+            font-size: 2rem;
+            font-weight: bold;
+        }
+
+        .player-score {
+            color: var(--neon-blue);
+        }
+
+        .ai-score {
+            color: var(--neon-pink);
+        }
+
+        .instructions {
+            margin-top: 20px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 0.9rem;
+            text-align: center;
+        }
+
+        .controls-hint {
+            color: var(--neon-pink);
+            font-weight: bold;
+        }
+
+        /* Menu Styles */
+        #menuLayer,
+        #victoryLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(10, 10, 18, 0.9);
+            z-index: 10;
+        }
+
+        #victoryLayer {
+            background: rgba(10, 10, 18, 0.8);
+            display: none;
+        }
+
+        .menu-title {
+            font-size: 2rem;
+            margin-bottom: 30px;
+            color: var(--neon-blue);
+            text-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        .btn-container {
+            display: flex;
+            gap: 20px;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            font-family: 'Outfit', sans-serif;
+            background: transparent;
+            color: white;
+            border: 2px solid var(--neon-blue);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        button:hover {
+            background: var(--neon-blue);
+            box-shadow: 0 0 20px var(--neon-blue);
+            color: var(--bg-color);
+        }
+
+        button.secondary {
+            border-color: var(--neon-pink);
+            color: white;
+        }
+
+        button.secondary:hover {
+            background: var(--neon-pink);
+            box-shadow: 0 0 20px var(--neon-pink);
+            color: var(--bg-color);
+        }
+
+        .victory-text {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .trophy {
+            font-size: 5rem;
+            margin-bottom: 20px;
+            animation: bounce 2s infinite;
+        }
+
+        @keyframes bounce {
+
+            0%,
+            20%,
+            50%,
+            80%,
+            100% {
+                transform: translateY(0);
+            }
+
+            40% {
+                transform: translateY(-30px);
+            }
+
+            60% {
+                transform: translateY(-15px);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Neon Pong</h1>
+
+    <div class="game-container">
+        <!-- New Menu Layer -->
+        <div id="menuLayer">
+            <div class="menu-title">Selecciona Modo</div>
+            <div class="btn-container">
+                <button onclick="startGame(1)">1 Jugador</button>
+                <button class="secondary" onclick="startGame(2)">2 Jugadores</button>
+            </div>
+        </div>
+
+        <!-- New Victory Layer -->
+        <div id="victoryLayer">
+            <div class="trophy">🏆</div>
+            <div id="winnerText" class="victory-text">¡Gana Jugador 1!</div>
+            <div style="color: rgba(255,255,255,0.6)">Presiona cualquier tecla para continuar</div>
+        </div>
+
+        <div class="score-board">
+            <div class="player-score" id="playerScore">0</div>
+            <div class="ai-score" id="aiScore">0</div>
+        </div>
+        <canvas id="pongCanvas" width="800" height="400"></canvas>
+    </div>
+
+    <div class="instructions" id="gameInstructions">
+        Jugador 1: <span class="controls-hint">W / S</span> | Jugador 2: <span class="controls-hint">↑ / ↓</span>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("pongCanvas");
+        const ctx = canvas.getContext("2d");
+        const pScoreDisplay = document.getElementById("playerScore");
+        const aScoreDisplay = document.getElementById("aiScore");
+        const menuLayer = document.getElementById("menuLayer");
+        const victoryLayer = document.getElementById("victoryLayer");
+        const winnerText = document.getElementById("winnerText");
+
+        // Game states: 'MENU', 'PLAYING', 'GAMEOVER'
+        let gameState = 'MENU';
+        let gameMode = 1; // 1 = vs AI, 2 = 2 Players
+        const WINNING_SCORE = 5;
+
+        // Keys state
+        const keys = {};
+        window.addEventListener("keydown", (e) => {
+            keys[e.code] = true;
+            if (gameState === 'GAMEOVER') {
+                returnToMenu();
+            }
+        });
+        window.addEventListener("keyup", (e) => {
+            keys[e.code] = false;
+        });
+
+        // Game objects
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 8,
+            speed: 5,
+            dx: 5,
+            dy: 5,
+            color: "#fff"
+        };
+
+        const paddleWidth = 12;
+        const paddleHeight = 100;
+        const paddleSpeed = 8;
+
+        const player1 = {
+            x: 10,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            color: "#00f2ff"
+        };
+
+        const player2 = {
+            x: canvas.width - paddleWidth - 10,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            color: "#ff007a"
+        };
+
+        // Draw utilities
+        function drawRect(x, y, w, h, color, glowColor) {
+            ctx.fillStyle = color;
+            if (glowColor) {
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = glowColor;
+            } else {
+                ctx.shadowBlur = 0;
+            }
+            ctx.fillRect(x, y, w, h);
+            ctx.shadowBlur = 0;
+        }
+
+        function drawBall(x, y, r, color) {
+            ctx.fillStyle = color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#fff";
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2, false);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function drawNet() {
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        function startGame(mode) {
+            gameMode = mode;
+            gameState = 'PLAYING';
+            player1.score = 0;
+            player2.score = 0;
+            pScoreDisplay.innerText = "0";
+            aScoreDisplay.innerText = "0";
+            menuLayer.style.display = "none";
+            victoryLayer.style.display = "none";
+            resetBall();
+        }
+
+        function returnToMenu() {
+            gameState = 'MENU';
+            menuLayer.style.display = "flex";
+            victoryLayer.style.display = "none";
+            stopConfetti();
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speed = 5;
+            ball.dx = (Math.random() > 0.5 ? 1 : -1) * ball.speed;
+            ball.dy = (Math.random() > 0.5 ? 1 : -1) * ball.speed;
+        }
+
+        function collision(b, p) {
+            const bTop = b.y - b.radius;
+            const bBottom = b.y + b.radius;
+            const bLeft = b.x - b.radius;
+            const bRight = b.x + b.radius;
+
+            const pTop = p.y;
+            const pBottom = p.y + p.height;
+            const pLeft = p.x;
+            const pRight = p.x + p.width;
+
+            return bRight > pLeft && bBottom > pTop && bLeft < pRight && bTop < pBottom;
+        }
+
+        // Confetti logic
+        let particles = [];
+        let confettiActive = false;
+        function createConfetti() {
+            particles = [];
+            for (let i = 0; i < 150; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    size: Math.random() * 7 + 3,
+                    color: `hsl(${Math.random() * 360}, 100%, 50%)`,
+                    speed: Math.random() * 3 + 2,
+                    angle: Math.random() * 6.28,
+                    rotSpeed: Math.random() * 0.1 - 0.05
+                });
+            }
+            confettiActive = true;
+        }
+
+        function drawConfetti() {
+            if (!confettiActive) return;
+            particles.forEach(p => {
+                p.y += p.speed;
+                p.angle += p.rotSpeed;
+                if (p.y > canvas.height) p.y = -20;
+
+                ctx.fillStyle = p.color;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.angle);
+                ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+                ctx.restore();
+            });
+        }
+
+        function stopConfetti() {
+            confettiActive = false;
+        }
+
+        // Main Update logic
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            // Player 1 Movement (W and S)
+            if (keys['KeyW'] && player1.y > 0) player1.y -= paddleSpeed;
+            if (keys['KeyS'] && player1.y < canvas.height - player1.height) player1.y += paddleSpeed;
+
+            // Player 2 or AI Movement
+            if (gameMode === 2) {
+                // Keyboard (Arrows)
+                if (keys['ArrowUp'] && player2.y > 0) player2.y -= paddleSpeed;
+                if (keys['ArrowDown'] && player2.y < canvas.height - player2.height) player2.y += paddleSpeed;
+            } else {
+                // AI
+                let aiTarget = ball.y - player2.height / 2;
+                player2.y += (aiTarget - player2.y) * 0.1;
+                // Boundary check for AI
+                if (player2.y < 0) player2.y = 0;
+                if (player2.y > canvas.height - player2.height) player2.y = canvas.height - player2.height;
+            }
+
+            ball.x += ball.dx;
+            ball.y += ball.dy;
+
+            // Top and bottom walls
+            if (ball.y + ball.radius > canvas.height || ball.y - ball.radius < 0) {
+                ball.dy *= -1;
+            }
+
+            // Paddle collision
+            let currentPaddle = (ball.x < canvas.width / 2) ? player1 : player2;
+            if (collision(ball, currentPaddle)) {
+                let collidePoint = ball.y - (currentPaddle.y + currentPaddle.height / 2);
+                collidePoint = collidePoint / (currentPaddle.height / 2);
+                let angleRad = collidePoint * Math.PI / 4;
+                let direction = (ball.x < canvas.width / 2) ? 1 : -1;
+
+                ball.dx = direction * ball.speed * Math.cos(angleRad);
+                ball.dy = ball.speed * Math.sin(angleRad);
+                ball.speed += 0.3;
+            }
+
+            // Scoring
+            if (ball.x - ball.radius < 0) {
+                player2.score++;
+                aScoreDisplay.innerText = player2.score;
+                if (player2.score >= WINNING_SCORE) endGame(gameMode === 1 ? "La IA" : "Jugador 2");
+                else resetBall();
+            } else if (ball.x + ball.radius > canvas.width) {
+                player1.score++;
+                pScoreDisplay.innerText = player1.score;
+                if (player1.score >= WINNING_SCORE) endGame("Jugador 1");
+                else resetBall();
+            }
+        }
+
+        function endGame(winner) {
+            gameState = 'GAMEOVER';
+            winnerText.innerText = `¡Gana ${winner}!`;
+            victoryLayer.style.display = "flex";
+            createConfetti();
+        }
+
+        function render() {
+            ctx.fillStyle = "#000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            drawNet();
+            drawRect(player1.x, player1.y, player1.width, player1.height, player1.color, player1.color);
+            drawRect(player2.x, player2.y, player2.width, player2.height, player2.color, player2.color);
+
+            if (gameState === 'PLAYING') {
+                drawBall(ball.x, ball.y, ball.radius, ball.color);
+            }
+
+            if (confettiActive) {
+                drawConfetti();
+            }
+        }
+
+        function gameLoop() {
+            update();
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+
+</html>
